@@ -291,6 +291,8 @@
 找不到备份文件\n\n 首先使用“保存首选项”选项。
     </string>
     <string name="txt_PleaseChangeMode">此模式不支持发送邮件。请更换模式。</string>
+    <string name="txt_CannotChangeModeNow">现在无法更改模式</string>
+    <string name="txt_ModemOFF">调制解调器关闭</string>
     <string name="pref_AllowSelectOnBackScrollSummary">允许在后滚动时选择文本</string>
     <string name="pref_AllowSelectOnBackScroll">仅适用于调制解调器屏幕（实验性）</string>
     <string name="pref_KeepScreenOn">保持屏幕开启</string>

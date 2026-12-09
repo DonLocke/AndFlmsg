@@ -4,6 +4,7 @@
 	<color name="complete_white">#FFFFFFFF</color>
 	<color name="some_green">#14a805</color>
     <color name="icon_yellow">#FFf6ff33</color>
+    <color name="actionbar_mode_title">#FF33D6FF</color>
 
 
 	<!-- Alias for Theme.AppCompat -->
@@ -61,6 +62,10 @@
 
     <style name="AppTheme.ActionBar.TitleText" parent="TextAppearance.AppCompat.Widget.ActionBar.Title">
         <item name="android:textSize">16sp</item>
+    </style>
+
+    <style name="AppTheme.ActionBar.ModeTitle" parent="AppTheme.ActionBar.TitleText">
+        <item name="android:textColor">@color/actionbar_mode_title</item>
     </style>
 
 	<style name="ActionBarHorizontalProgressStyle" parent="Widget.AppCompat.ProgressBar.Horizontal">

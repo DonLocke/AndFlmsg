@@ -194,8 +194,10 @@ public class AndFlmsg extends AppCompatActivity {
     private static final int BOTTOM = 4;
 
     // ActionBar mode title and dropdown
-    private static TextView actionBarModeTitle = null;
-    private static ListPopupWindow actionBarModePopup = null;
+    private static final String MODE_TITLE_AFFORDANCE = " \u25BE";
+    private TextView actionBarModeTitle = null;
+    private ListPopupWindow actionBarModePopup = null;
+    private ArrayAdapter<String> actionBarModeAdapter = null;
 
     // Views values
     private final static int TERMVIEW = 1;
@@ -378,22 +380,25 @@ public class AndFlmsg extends AppCompatActivity {
 
     // Update the ActionBar title, restoring the original colour-coded look
     private static void setActionBarTitle(CharSequence title, int color) {
-        if (actionBarModeTitle != null) {
-            actionBarModeTitle.setText(title);
-            actionBarModeTitle.setTextColor(color);
+        AndFlmsg activity = myInstance;
+        if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
+        CharSequence displayTitle = title + MODE_TITLE_AFFORDANCE;
+        if (activity.actionBarModeTitle != null) {
+            activity.actionBarModeTitle.setText(displayTitle);
+            activity.actionBarModeTitle.setTextColor(color);
             return;
         }
         //Fallback if the custom ActionBar view could not be installed
         try {
-            AppCompatActivity activity = (AppCompatActivity) myContext;
             if (activity.getSupportActionBar() != null) {
-                SpannableString coloredTitle = new SpannableString(title);
+                SpannableString coloredTitle = new SpannableString(displayTitle);
                 coloredTitle.setSpan(new ForegroundColorSpan(color), 0, coloredTitle.length(),
                         Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
                 activity.getSupportActionBar().setTitle(coloredTitle);
             }
-        } catch (Throwable ignored) {
-            //Keep the existing Samsung/Wiko appcompat workaround silent
+        } catch (Throwable t) {
+            //Do not let a failing fallback hide the original Samsung/Wiko workaround
+            loggingclass.writelog("ActionBar title fallback failed: " + t.getMessage(), null, true);
         }
     }
 
@@ -401,6 +406,8 @@ public class AndFlmsg extends AppCompatActivity {
     public static final Runnable updatetitle = new Runnable() {
         public void run() {
             //SAMSUNG & WIKO appcompat BUG Workaround
+            AndFlmsg activity = myInstance;
+            if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
             try {
                 int mIndex = Modem.getModeIndexFullList(Processor.RxModem);
                 String modeStr = Modem.modemCapListString[mIndex];
@@ -410,11 +417,11 @@ public class AndFlmsg extends AppCompatActivity {
                                 + AndFlmsg.txProgressCount, Color.YELLOW);
                     } else {
                         setActionBarTitle(modeStr + " - " + Processor.Status,
-                                Color.rgb(0x33, 0xD6, 0xFF));
+                                ContextCompat.getColor(activity, R.color.actionbar_mode_title));
                         txProgressCount = ""; //Reset percent complete of file TX
                     }
                 } else {
-                    setActionBarTitle("Modem OFF", Color.WHITE);
+                    setActionBarTitle(activity.getString(R.string.txt_ModemOFF), Color.WHITE);
                 }
             } catch (Throwable x) {
                 loggingclass.writelog("\nDebug Information: Samsung/Wiko appcompat compatibility issue workaround activated!", null, true);
@@ -1277,13 +1284,23 @@ public class AndFlmsg extends AppCompatActivity {
     private void setupActionBarModeTitle() {
         if (getSupportActionBar() == null) return;
 
+        //Remove any previous popup before replacing the custom view
+        if (actionBarModePopup != null) {
+            actionBarModePopup.dismiss();
+            actionBarModePopup = null;
+        }
+
         View titleView = getLayoutInflater().inflate(R.layout.actionbar_mode_title, null);
         actionBarModeTitle = (TextView) titleView.findViewById(R.id.mode_title);
+
+        actionBarModeAdapter = new ArrayAdapter<String>(this,
+                android.R.layout.simple_list_item_1, new ArrayList<String>());
 
         actionBarModePopup = new ListPopupWindow(this);
         actionBarModePopup.setAnchorView(actionBarModeTitle);
         actionBarModePopup.setModal(true);
         actionBarModePopup.setWidth(ViewGroup.LayoutParams.WRAP_CONTENT);
+        actionBarModePopup.setAdapter(actionBarModeAdapter);
         actionBarModePopup.setOnItemClickListener(new AdapterView.OnItemClickListener() {
             @Override
             public void onItemClick(AdapterView<?> parent, View view, int position, long id) {
@@ -1312,18 +1329,32 @@ public class AndFlmsg extends AppCompatActivity {
 
     //Show the available modes as a dropdown anchored to the ActionBar title
     private void showActionBarModePopup() {
-        if (actionBarModePopup == null || actionBarModeTitle == null) return;
+        if (actionBarModePopup == null || actionBarModeTitle == null
+                || actionBarModeAdapter == null) return;
 
         ArrayList<String> modeNames = new ArrayList<String>();
+        int currentIndex = -1;
         for (int i = 0; i < Modem.customNumModes; i++) {
-            modeNames.add(Modem.customModeListString[i]);
+            if (Modem.customModeListInt[i] == Processor.RxModem) {
+                currentIndex = i;
+                modeNames.add("\u2713 " + Modem.customModeListString[i]);
+            } else {
+                modeNames.add(Modem.customModeListString[i]);
+            }
         }
 
-        ArrayAdapter<String> adapter = new ArrayAdapter<String>(this,
-                android.R.layout.simple_list_item_1, modeNames);
-        actionBarModePopup.setAdapter(adapter);
-        actionBarModePopup.setSelection(Modem.getModeIndex(Processor.RxModem));
+        actionBarModeAdapter.clear();
+        actionBarModeAdapter.addAll(modeNames);
+        actionBarModeAdapter.notifyDataSetChanged();
+
         actionBarModePopup.show();
+
+        //Select and scroll to the current mode; getModeIndex() would fall back to entry 0 otherwise
+        if (currentIndex >= 0) {
+            actionBarModePopup.setSelection(currentIndex);
+        } else {
+            actionBarModePopup.clearListSelection();
+        }
     }
 
     //Apply a mode selected from the ActionBar dropdown
@@ -1335,7 +1366,8 @@ public class AndFlmsg extends AppCompatActivity {
 
         try {
             if (!Processor.ReceivingForm && ProcessorON
-                    && !Processor.TXActive && Modem.modemState == Modem.RXMODEMRUNNING) {
+                    && !Processor.TXActive && !SendingAllMessages
+                    && Modem.modemState == Modem.RXMODEMRUNNING) {
                 Processor.TxModem = Processor.RxModem = newMode;
                 Modem.changemode(newMode); // to make the changes effective
                 saveLastModeUsed(newMode);
@@ -1499,6 +1531,12 @@ public class AndFlmsg extends AppCompatActivity {
 
     @Override
     public void onDestroy() {
+        if (actionBarModePopup != null) {
+            actionBarModePopup.dismiss();
+            actionBarModePopup = null;
+        }
+        actionBarModeAdapter = null;
+        actionBarModeTitle = null;
         super.onDestroy();
     }
 
